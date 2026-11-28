@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "sections": [
+    {
+      "title": "Where content comes from",
+      "summary": "The browser checks its own verified copy, then a connected peer, then the configured object source."
+    },
+    {
+      "title": "Bootstrap",
+      "summary": "The app server sends a small HTML entry point, hashed JavaScript and CSS, and the release digest."
+    },
+    {
+      "title": "Immutable releases",
+      "summary": "A new public release changes the content hash and receives a new object URL."
+    },
+    {
+      "title": "Verify the download",
+      "summary": "The browser checks size and SHA-256 before reading or caching public content."
+    },
+    {
+      "title": "Direct peer transfer",
+      "summary": "Opt-in browsers send only the public release bytes over a WebRTC data channel."
+    },
+    {
+      "title": "Server-side API",
+      "summary": "The notes API writes its own local JSON file. API responses are outside the service worker's cache rules."
+    },
+    {
+      "title": "R2 origin",
+      "summary": "Configure a public asset origin to serve the versioned guide independently of the app server."
+    },
+    {
+      "title": "Offline",
+      "summary": "After the shell is installed and the guide is cached, both can be opened without a network connection."
+    }
+  ]
+}

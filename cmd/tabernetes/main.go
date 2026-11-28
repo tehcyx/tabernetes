@@ -1,4 +1,4 @@
-// tabernetes is the kubelet of a Kubernetes cluster whose nodes are
+// tabernetes serves Asset Relay and can also act as the kubelet of a Kubernetes cluster whose nodes are
 // browser tabs. It runs on one machine beside the API server, serves
 // the page a browser opens to become a node, and runs each pod bound to
 // such a node with tabc, in that tab.
@@ -26,6 +26,7 @@ import (
 	"github.com/fzakaria/tabernetes/internal/agent"
 	"github.com/fzakaria/tabernetes/internal/geo"
 	"github.com/fzakaria/tabernetes/internal/kube"
+	"github.com/fzakaria/tabernetes/internal/relay"
 	"github.com/fzakaria/tabernetes/internal/runtime"
 	"github.com/fzakaria/tabernetes/web"
 )
@@ -78,7 +79,7 @@ func main() {
 func run() error {
 	var (
 		kubeconfig    = flag.String("kubeconfig", "/etc/rancher/k3s/k3s.yaml", "the kubeconfig the agent reaches the API server with")
-		listen        = flag.String("listen", ":8000", "where the site listens")
+		listen        = flag.String("listen", "", "site address (relay: 127.0.0.1:8080, kubernetes: :8000)")
 		publicURL     = flag.String("public-url", "http://localhost:8000", "the site's address as a visitor types it")
 		tabcBinary    = flag.String("tabc", "tabc", "the tabc command")
 		shareDir      = flag.String("share", "", "tabc's share directory: the kernel, the SDK and the terminal every container's page loads")
@@ -108,10 +109,32 @@ func run() error {
 		expose        = flag.String("expose", "", "Services a visitor of the site may send requests to, as name=namespace/service:port or name=namespace/service:port/path, separated by commas")
 		showVersion   = flag.Bool("version", false, "print the version and exit")
 	)
+	mode := flag.String("mode", "relay", "site mode: relay or kubernetes")
+	assetBase := flag.String("asset-base", os.Getenv("ASSET_BASE"), "public base URL for the relay's R2 or compatible asset bucket")
+	relayData := flag.String("relay-data", "relay-notes.json", "server-side relay note file")
+	exportAssets := flag.String("export-assets", "", "export the relay's public object and exit")
+	stun := flag.String("stun", os.Getenv("STUN_URL"), "STUN URL for relay peer discovery")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
 		return nil
+	}
+	switch *mode {
+	case "relay":
+		if *exportAssets != "" {
+			name, err := relay.Export(*exportAssets)
+			if err == nil {
+				fmt.Println(name)
+			}
+			return err
+		}
+		return runRelay(*listen, *assetBase, *stun, *relayData)
+	case "kubernetes":
+		if *listen == "" {
+			*listen = ":8000"
+		}
+	default:
+		return fmt.Errorf("unknown mode %q (expected relay or kubernetes)", *mode)
 	}
 	logger := log.New(os.Stderr, "", log.LstdFlags)
 
@@ -261,6 +284,40 @@ func run() error {
 		defer cancel()
 		server.Shutdown(shutdown)
 		return err
+	}
+}
+
+// runRelay serves the public-asset demo from a single HTTP process.
+func runRelay(listen, assetBase, stun, noteFile string) error {
+	if listen == "" {
+		listen = "127.0.0.1:8080"
+	}
+	handler, err := relay.Handler(assetBase, stun, noteFile)
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", listen)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	server := &http.Server{
+		Handler: handler, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 15 * time.Second,
+		WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	serving := make(chan error, 1)
+	go func() { serving <- server.Serve(listener) }()
+	log.Printf("Asset Relay on http://%s", listener.Addr())
+	select {
+	case err := <-serving:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		return server.Shutdown(shutdown)
 	}
 }
 

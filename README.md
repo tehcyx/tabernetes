@@ -1,3 +1,21 @@
+# Tabernetes Asset Relay
+
+The default demo serves a public release guide. Visitors can load it from their browser cache,
+an opted-in WebRTC peer, or a configured object store. The Go server handles signaling and
+persists notes through a separate API.
+
+```sh
+go run ./cmd/tabernetes
+```
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). The server serves the public asset locally by
+default. See the [Asset Relay guide](docs/asset-relay.md) for optional R2 storage and browser tests.
+
+## Kubernetes browser cluster
+
+The original Kubernetes demo is available through `tabernetes --mode kubernetes` with its
+existing cluster flags. The cluster installer selects this mode automatically.
+
 <p align="center">
   <img src="docs/img/mark.svg" width="64" height="64" alt="" />
 </p>

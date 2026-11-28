@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Asset Relay</title>
+    <link rel="stylesheet" href="__CSS__" />
+    <script defer src="__APP__"></script>
+  </head>
+  <body>
+    <header>
+      <strong>Asset Relay</strong>
+      <span id="online"></span>
+    </header>
+    <main>
+      <h1>A release guide served by browsers.</h1>
+      <p class="lede">
+        Load public documentation from your cache, a browser peer, or the configured asset source.
+        The notes API stays on this server.
+      </p>
+      <div class="metrics">
+        <div>Last source<strong id="source">—</strong></div>
+        <div>Public asset<strong id="size">—</strong></div>
+        <div>Shared this session<strong id="shared">0 B</strong></div>
+      </div>
+      <div class="panels">
+        <section>
+          <h2>Public release guide</h2>
+          <div class="actions">
+            <button id="load">Load release guide</button>
+            <button id="clear" class="secondary">Clear asset cache</button>
+          </div>
+          <p id="asset-status" role="status"></p>
+          <ul id="sections"></ul>
+          <label>
+            <input id="share" type="checkbox" disabled />
+            Share the guide while this tab is open
+          </label>
+          <p id="share-status" role="status"></p>
+        </section>
+        <section>
+          <h2>Server notes</h2>
+          <ul id="notes"></ul>
+          <form id="form">
+            <label for="note">New note</label>
+            <input id="note" maxlength="160" required />
+            <div class="actions">
+              <button type="submit">Save note</button>
+              <button type="button" id="refresh" class="secondary">Refresh</button>
+            </div>
+          </form>
+          <p id="api-status" role="status"></p>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

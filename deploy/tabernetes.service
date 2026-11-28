@@ -11,6 +11,7 @@ EnvironmentFile=/etc/tabernetes/env
 Environment=HOME=/root
 ExecStartPre=/opt/tabernetes/deploy/firewall.sh
 ExecStart=/opt/tabernetes/bin/tabernetes \
+  --mode kubernetes \
   --tabc /opt/tabernetes/bin/tabc \
   --share /opt/tabernetes/share \
   --cni-config /opt/tabernetes/deploy/tabs.json \

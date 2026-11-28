@@ -1,4 +1,4 @@
-"""Exercise Asset Relay against Chromium and a local CORS object server."""
+"""Exercise the default Tabernetes demo against Chromium and a local CORS object server."""
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,7 +14,7 @@ import time
 
 from playwright.sync_api import expect, sync_playwright
 
-SCRIPT = Path(__file__).with_name("asset-relay.cjs")
+BINARY = Path(os.environ.get("TABERNETES_BINARY", "./tabernetes")).resolve()
 NOTE = "Persisted through the server"
 
 
@@ -27,9 +27,9 @@ caches.open = (name) => openCache(
   name === "relay-public-v1" ? name + "-" + window.name : name);
 class TestChannel {
   constructor(id, side) {
-    this.label = "atlas";
+    this.label = "release-guide";
     this.side = side;
-    this.pipe = new BroadcastChannel("test-atlas-" + id);
+    this.pipe = new BroadcastChannel("test-release-guide-" + id);
     this.pipe.onmessage = ({data}) => {
       if (data.side !== this.side) this.onmessage?.({data: data.chunk});
     };
@@ -81,11 +81,8 @@ def app(directory, **env):
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     process = subprocess.Popen(
-        ["node", str(SCRIPT)], env={
-            **os.environ, "PORT": str(port), "HOST": "127.0.0.1",
-            "DATA_FILE": str(directory / "notes.json"),
-            "ASSET_BASE": "", "STUN_URL": "", "EXPORT_ASSETS": "", **env,
-        },
+        [str(BINARY), "--listen", f"127.0.0.1:{port}", "--relay-data", str(directory / "notes.json")],
+        env={**os.environ, "ASSET_BASE": "", "STUN_URL": "", **env},
     )
     try:
         for _ in range(100):
@@ -110,7 +107,7 @@ def app(directory, **env):
 
 
 def load(page, source):
-    page.get_by_role("button", name="Load atlas").click()
+    page.get_by_role("button", name="Load release guide").click()
     expect(page.locator("#source")).to_have_text(source, timeout=12000)
     expect(page.locator("#asset-status")).to_contain_text("SHA-256 verified")
 
@@ -122,7 +119,11 @@ def test_local(browser, directory, mode):
             owner.add_init_script(TEST_CHANNEL)
         seed = owner.new_page()
         seed.goto(url)
+        expect(seed.get_by_role("heading", name="Public release guide")).to_be_visible()
+        with expect_http_error(404):
+            urlopen(url + "/join")
         load(seed, "Local server")
+        expect(seed.locator("#sections")).to_contain_text("Server-side API")
         load(seed, "Browser cache")
         seed.get_by_role("checkbox").check()
         expect(seed.locator("#share-status")).to_contain_text("Sharing enabled")
@@ -132,7 +133,7 @@ def test_local(browser, directory, mode):
             visitor.add_init_script('window.name = "receiver"')
         visitors_asset_requests = []
         visitor.on("request", lambda request: visitors_asset_requests.append(request.url)
-                   if "/assets/atlas." in request.url else None)
+                   if "/assets/guide." in request.url else None)
         visitor.goto(url)
         if mode == "fallback":
             load(visitor, "Local server")
@@ -191,8 +192,8 @@ def test_local(browser, directory, mode):
 
 def test_remote(browser, directory):
     result = subprocess.run(
-        ["node", str(SCRIPT)], check=True, capture_output=True, text=True,
-        env={**os.environ, "EXPORT_ASSETS": str(directory / "exported"), "ASSET_BASE": ""},
+        [str(BINARY), "--export-assets", str(directory / "exported")],
+        check=True, capture_output=True, text=True,
     )
     asset = Path(result.stdout.strip())
     hits = []

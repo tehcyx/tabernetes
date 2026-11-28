@@ -1,2 +1,7 @@
 result
 result-*
+
+/relay-notes.json
+/.asset-relay-*
+/public-assets/
+/tabernetes
