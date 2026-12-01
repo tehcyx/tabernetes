@@ -1,0 +1,3 @@
+# Versions used for the accompanying benchmark run. Python >= 3.10.
+playwright==1.62.0
+psutil==7.2.2

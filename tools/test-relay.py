@@ -1,4 +1,7 @@
-"""Exercise the default Tabernetes demo against Chromium and a local CORS object server."""
+"""Regression tests and reproducible bandwidth benchmark for the asset relay.
+
+Run the existing tests with no arguments; use --benchmark --help for the matrix.
+"""
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -9,10 +12,9 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import time
-
-from playwright.sync_api import expect, sync_playwright
 
 BINARY = Path(os.environ.get("TABERNETES_BINARY", "./tabernetes")).resolve()
 NOTE = "Persisted through the server"
@@ -31,14 +33,19 @@ class TestChannel {
     this.side = side;
     this.pipe = new BroadcastChannel("test-release-guide-" + id);
     this.pipe.onmessage = ({data}) => {
-      if (data.side !== this.side) this.onmessage?.({data: data.chunk});
+      if (data.side === this.side) return;
+      if (data.closed) return this.close(false);
+      this.onmessage?.({data: data.chunk});
     };
   }
   send(chunk) {
     const payload = chunk instanceof Uint8Array ? chunk.slice().buffer : chunk;
     this.pipe.postMessage({side: this.side, chunk: payload});
   }
-  close() {
+  close(notify = true) {
+    if (this.closed) return;
+    this.closed = true;
+    if (notify) this.pipe.postMessage({side: this.side, closed: true});
     this.pipe.close();
     this.onclose?.();
   }
@@ -238,6 +245,16 @@ def expect_http_error(status):
 
 
 def main():
+    if "--benchmark" in sys.argv[1:]:
+        from relay_benchmark import main as benchmark_main
+        args = list(sys.argv[1:])
+        args.remove("--benchmark")
+        return benchmark_main(args)
+    if len(sys.argv) > 1:
+        raise SystemExit("Use --benchmark --help for benchmark options; regression tests use RELAY_TEST_MODE.")
+    # HTTP-only accounting and report rendering do not require Playwright.
+    global expect, sync_playwright
+    from playwright.sync_api import expect, sync_playwright
     mode = os.environ.get("RELAY_TEST_MODE", "native")
     if mode not in {"native", "fallback", "test-channel"}:
         raise ValueError("Unknown RELAY_TEST_MODE")
@@ -256,4 +273,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
