@@ -5,3 +5,7 @@ result-*
 /.asset-relay-*
 /public-assets/
 /tabernetes
+/bin/relay-bench-server
+/benchmark-results/
+/.venv/
+/tools/__pycache__/

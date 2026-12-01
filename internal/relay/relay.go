@@ -320,6 +320,20 @@ func Export(directory string) (string, error) {
 
 // Handler serves the relay, reading and persisting notes in noteFile.
 func Handler(assetBase, stun, noteFile string) (http.Handler, error) {
+	return HandlerWithAsset(assetBase, stun, noteFile, payload)
+}
+
+// HandlerWithAsset serves the same relay with a supplied public JSON object.
+// The benchmark uses this entry point to vary object size without changing
+// browser transfer, validation, timeout, or signaling behavior.
+func HandlerWithAsset(assetBase, stun, noteFile string, data []byte) (http.Handler, error) {
+	if !json.Valid(data) {
+		return nil, errors.New("relay asset must be valid JSON")
+	}
+	// Own the bytes: callers must not be able to change an immutable object
+	// after its digest has been advertised to browsers.
+	data = bytes.Clone(data)
+	name := "guide." + hash(data) + ".json"
 	if stun != "" && !(strings.HasPrefix(stun, "stun:") || strings.HasPrefix(stun, "stuns:")) {
 		return nil, errors.New("expected a stun: or stuns: URL")
 	}
@@ -336,11 +350,11 @@ func Handler(assetBase, stun, noteFile string) (http.Handler, error) {
 		return nil, fmt.Errorf("opening relay notes: %w", err)
 	}
 
-	assetPath := "/assets/" + objectName
-	object := asset{Path: assetPath, URL: assetPath, Hash: hash(payload), Size: len(payload), STUN: stun}
+	assetPath := "/assets/" + name
+	object := asset{Path: assetPath, URL: assetPath, Hash: hash(data), Size: len(data), STUN: stun}
 	if base != nil {
 		object.Remote = true
-		object.URL = base.JoinPath(objectName).String()
+		object.URL = base.JoinPath(name).String()
 	}
 	manifest, err := json.Marshal(object)
 	if err != nil {
@@ -373,7 +387,7 @@ func Handler(assetBase, stun, noteFile string) (http.Handler, error) {
 	serve(cssPath, "text/css; charset=utf-8", immutable, css)
 	serve("/sw.js", "text/javascript; charset=utf-8", "no-cache", worker)
 	if !object.Remote {
-		serve(assetPath, "application/json", immutable, payload)
+		serve(assetPath, "application/json", immutable, data)
 	}
 	mux.HandleFunc("GET /api/notes", notes.serve)
 	mux.HandleFunc("POST /api/notes", notes.serve)

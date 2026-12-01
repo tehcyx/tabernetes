@@ -56,3 +56,23 @@ Set `TABERNETES_BINARY` or `CHROMIUM_BINARY` to use existing binaries. The test 
 guide from a local CORS-enabled object server. `RELAY_TEST_MODE=test-channel` exercises browser
 transfer and checksum handling with a substitute data channel. `RELAY_TEST_MODE=fallback` checks
 HTTP delivery in an environment where native ICE cannot connect.
+
+## Bandwidth benchmark
+
+The [reproducible bandwidth benchmark](asset-relay-benchmark.md) extends the browser harness
+with cached HTTP, public-object storage, native WebRTC, and explicitly simulated peer
+workloads. It varies asset size, visitor count/concurrency, sharing availability, and churn;
+records source bytes, signaling, object requests, latency, peer upload, and Go-process
+resources; and writes raw JSON plus a self-contained HTML dashboard.
+
+After installing the documented benchmark requirements:
+
+```sh
+go build -o bin/relay-bench-server ./cmd/relay-bench-server
+python tools/test-relay.py --benchmark --profile smoke --output benchmark-results/smoke
+```
+
+Native peer failures remain native HTTP-fallback results. The simulated transport and the
+local R2-compatible object fixture are labeled separately from native WebRTC and real
+Cloudflare R2 measurements. See the benchmark guide for the accounting boundaries and
+local reproduction commands.
