@@ -45,9 +45,14 @@
       };
 
       apps.${system} = {
-        # copy the bundle to a machine and set the machine up:
-        # `nix run .#deploy -- tabernetes.exe.xyz https://tabernetes.exe.xyz`
         deploy = app (
+          import ./nix/deploy-relay.nix {
+            inherit pkgs;
+            inherit (packages) tabernetes;
+          }
+        );
+
+        deploy-cluster = app (
           import ./nix/deploy.nix {
             inherit pkgs;
             inherit (packages) bundle;

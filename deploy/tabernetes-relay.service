@@ -1,0 +1,22 @@
+[Unit]
+Description=Tabernetes Asset Relay
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=tabernetes-relay
+StateDirectoryMode=0700
+EnvironmentFile=-/etc/tabernetes-relay.env
+ExecStart=/opt/tabernetes-relay/tabernetes --mode relay --listen 127.0.0.1:8080 --relay-data /var/lib/tabernetes-relay/notes.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

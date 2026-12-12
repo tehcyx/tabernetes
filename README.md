@@ -11,10 +11,16 @@ go run ./cmd/tabernetes
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080). The server serves the public asset locally by
 default. See the [Asset Relay guide](docs/asset-relay.md) for optional R2 storage and browser tests.
 
+For a dedicated relay service on an x86-64 Linux host with systemd, run
+`nix run .#deploy -- <ssh-host>` from this branch. The service listens on
+`127.0.0.1:8080`. See [deployment and HTTPS](docs/asset-relay.md#deploy-the-relay)
+before pointing a public hostname at it.
+
 ## Kubernetes browser cluster
 
 The original Kubernetes demo is available through `tabernetes --mode kubernetes` with its
-existing cluster flags. The cluster installer selects this mode automatically.
+existing cluster flags. Use `#deploy-cluster` for that installer. The remaining
+sections describe the original cluster.
 
 <p align="center">
   <img src="docs/img/mark.svg" width="64" height="64" alt="" />
@@ -155,7 +161,7 @@ On any x86-64 Linux machine with systemd, root, and a kernel that has
 bridges and network namespaces:
 
 ```console
-$ nix run github:fzakaria/tabernetes#deploy -- <ssh host> <public address>
+$ nix run .#deploy-cluster -- <ssh host> <public address>
 ```
 
 That copies the agent and tabc over, installs k3s if the machine has

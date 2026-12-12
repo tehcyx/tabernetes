@@ -11,6 +11,15 @@
   let copy;
   let room;
   let sent = 0;
+  let downloaded = 0;
+  $("receive").disabled = !window.RTCPeerConnection;
+  async function publicCache() {
+    try {
+      return await caches.open(cacheName);
+    } catch {
+      return null;
+    }
+  }
   function status() {
     set("online", navigator.onLine ? "Online" : "Offline");
   }
@@ -53,7 +62,7 @@
   }
 
   async function peerDownload() {
-    if (!navigator.onLine || !window.RTCPeerConnection) return;
+    if (!$("receive").checked || !navigator.onLine || !window.RTCPeerConnection) return;
     const abort = timeout(3000);
     const session = await signal("register", null, { seed: false }, abort);
     let pc;
@@ -107,10 +116,12 @@
     };
     const timer = setTimeout(close, 6000);
     pc.ondatachannel = ({ channel }) => {
+      pc.ondatachannel = (extra) => extra.channel.close();
       channel.onclose = close;
       channel.onmessage = ({ data }) => {
         channel.onmessage = null;
-        if (data !== asset.hash || channel.label !== "release-guide") return close();
+        if (room !== state || data !== asset.hash || channel.label !== "release-guide")
+          return close();
         try {
           for (let offset = 0; offset < state.bytes.length; offset += 8192) {
             channel.send(state.bytes.subarray(offset, offset + 8192));
@@ -212,26 +223,30 @@
     set("source", "—");
     set("asset-status", "Looking up the release guide…");
     try {
-      const cache = await caches.open(cacheName);
-      const cached = await cache.match(asset.path);
+      if (!window.crypto?.subtle)
+        throw new Error("Open over HTTPS or localhost to verify the guide.");
+      const cache = await publicCache();
+      const cached = await cache?.match(asset.path).catch(() => null);
       let bytes;
       let source = "Browser cache";
       if (cached) {
         try {
           bytes = await readAsset(cached);
         } catch {
-          await cache.delete(asset.path);
+          await cache.delete(asset.path).catch(() => {});
         }
       }
       if (!bytes) {
         source = "Browser peer";
         try {
+          if ($("receive").checked) set("asset-status", "Looking for a peer…");
           const peer = await peerDownload();
           if (peer) bytes = await verify(peer);
         } catch {}
       }
       if (!bytes) {
         source = asset.remote ? "Object storage" : "Local server";
+        set("asset-status", "Loading from " + source.toLowerCase() + "…");
         bytes = await readAsset(
           await fetch(asset.url, {
             cache: "no-store",
@@ -240,16 +255,37 @@
             signal: timeout(8000),
           }),
         );
+        downloaded += bytes.length;
+        set("downloaded", format(downloaded));
       }
-      await cache.put(asset.path, new Response(bytes));
+      let stored = source === "Browser cache";
+      if (!stored && cache) {
+        try {
+          await cache.put(asset.path, new Response(bytes));
+          stored = true;
+        } catch {
+          // The verified guide remains usable when storage is full or disabled.
+        }
+      }
       copy = bytes;
       const { sections } = JSON.parse(new TextDecoder().decode(bytes));
-      render(
-        "sections",
-        sections.map((section) => section.title + " — " + section.summary),
+      $("sections").replaceChildren(
+        ...sections.map(({ title, summary }) => {
+          const item = document.createElement("li");
+          const heading = document.createElement("strong");
+          heading.textContent = title;
+          item.append(heading, summary);
+          return item;
+        }),
       );
       set("source", source);
-      set("asset-status", "SHA-256 verified. " + sections.length + " sections.");
+      set(
+        "asset-status",
+        "SHA-256 verified. " +
+          sections.length +
+          " sections." +
+          (stored ? "" : " Browser cache unavailable."),
+      );
       $("share").disabled = !window.RTCPeerConnection;
     } catch (error) {
       set("asset-status", "Release guide unavailable. " + error.message);
@@ -262,14 +298,23 @@
     stopSharing();
     $("share").disabled = true;
     copy = null;
-    await (await caches.open(cacheName)).delete(asset.path);
+    $("load").disabled = $("clear").disabled = true;
+    try {
+      await (await caches.open(cacheName)).delete(asset.path);
+      set("asset-status", "Release guide removed from browser cache.");
+    } catch {
+      set("asset-status", "Could not clear browser cache.");
+    } finally {
+      $("load").disabled = $("clear").disabled = false;
+    }
     render("sections", []);
     set("source", "—");
-    set("asset-status", "Release guide removed from browser cache.");
     set("share-status", "");
   };
 
   async function notes(text) {
+    const controls = [...$("form").elements];
+    controls.forEach((control) => (control.disabled = true));
     try {
       const options = { cache: "no-store", signal: timeout(5000) };
       if (text !== undefined)
@@ -279,12 +324,18 @@
           body: JSON.stringify({ text }),
         });
       const response = await fetch("/api/notes", options);
-      if (!response.ok) throw new Error(await response.text());
+      if (response.status === 409)
+        return set("api-status", "Notebook full. The limit is 50 notes.");
+      if (response.status === 400)
+        return set("api-status", "Enter a nonempty note of up to 160 characters.");
+      if (!response.ok) throw new Error("Notes unavailable");
       render("notes", await response.json());
       set("api-status", text === undefined ? "Read from the server." : "Saved on the server.");
       if (text !== undefined) $("note").value = "";
     } catch {
       set("api-status", "Server unavailable or note could not be saved.");
+    } finally {
+      controls.forEach((control) => (control.disabled = false));
     }
   }
   $("refresh").onclick = () => notes();

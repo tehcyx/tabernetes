@@ -118,6 +118,8 @@ def test_local(browser, directory, mode):
         if mode == "test-channel":
             owner.add_init_script(TEST_CHANNEL)
         seed = owner.new_page()
+        signals = []
+        seed.on("request", lambda r: signals.append(r.url) if "/signal/" in r.url else None)
         seed.goto(url)
         expect(seed.get_by_role("heading", name="Public release guide")).to_be_visible()
         with expect_http_error(404):
@@ -125,7 +127,9 @@ def test_local(browser, directory, mode):
         load(seed, "Local server")
         expect(seed.locator("#sections")).to_contain_text("Server-side API")
         load(seed, "Browser cache")
-        seed.get_by_role("checkbox").check()
+        assert not signals
+        expect(seed.locator("#downloaded")).to_have_text(seed.locator("#size").inner_text())
+        seed.locator("#share").check()
         expect(seed.locator("#share-status")).to_contain_text("Sharing enabled")
         receiver = owner if mode == "test-channel" else browser.new_context()
         visitor = receiver.new_page()
@@ -135,14 +139,21 @@ def test_local(browser, directory, mode):
         visitor.on("request", lambda request: visitors_asset_requests.append(request.url)
                    if "/assets/guide." in request.url else None)
         visitor.goto(url)
+        visitor.locator("#receive").check()
         if mode == "fallback":
+            visitor.route("**/signal/send", lambda route: route.abort())
             load(visitor, "Local server")
             assert len(visitors_asset_requests) == 1
+            seed.locator("#share").uncheck()
+            expect(seed.locator("#share-status")).to_have_text("Sharing stopped.")
             seed.close()
         else:
             load(visitor, "Browser peer")
+            expect(visitor.locator("#downloaded")).to_have_text("0 B")
             assert not visitors_asset_requests, visitors_asset_requests
             expect(seed.locator("#shared")).not_to_have_text("0 B")
+            seed.locator("#share").uncheck()
+            expect(seed.locator("#share-status")).to_have_text("Sharing stopped.")
             seed.close()
             visitor.get_by_role("button", name="Clear asset cache").click()
             load(visitor, "Local server")
@@ -163,14 +174,16 @@ def test_local(browser, directory, mode):
             """)
             bad_peer.goto(url)
             load(bad_peer, "Browser cache")
-            bad_peer.get_by_role("checkbox").check()
+            bad_peer.locator("#share").check()
             expect(bad_peer.locator("#share-status")).to_contain_text("Sharing enabled")
             visitor.get_by_role("button", name="Clear asset cache").click()
             load(visitor, "Local server")
             assert bad_peer.evaluate("window.mutated") and len(visitors_asset_requests) == 2
             bad_peer.close()
 
-
+        visitor.get_by_label("New note").fill("   ")
+        visitor.get_by_role("button", name="Save note").click()
+        expect(visitor.locator("#api-status")).to_contain_text("nonempty")
         visitor.get_by_label("New note").fill(NOTE)
         visitor.get_by_role("button", name="Save note").click()
         expect(visitor.locator("#api-status")).to_have_text("Saved on the server.")
@@ -222,6 +235,21 @@ def test_remote(browser, directory):
                 load(page, "Object storage")
                 load(page, "Browser cache")
                 assert hits == ["/" + asset.name]
+                page.set_viewport_size({"width": 320, "height": 700})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.evaluate("""async () => {
+                    const cache = await caches.open("relay-public-v1");
+                    const [key] = await cache.keys();
+                    await cache.put(key, new Response("broken"));
+                }""")
+                load(page, "Object storage")
+                assert len(hits) == 2
+                page.evaluate("() => { caches.open = async () => { throw Error('blocked'); }; }")
+                load(page, "Object storage")
+                expect(page.locator("#asset-status")).to_contain_text("cache unavailable")
+                page.locator("#clear").click()
+                expect(page.locator("#asset-status")).to_contain_text("Could not clear")
+                assert len(hits) == 3
                 context.close()
         finally:
             objects.shutdown()
@@ -251,7 +279,7 @@ def main():
             test_remote(browser, directory)
         finally:
             browser.close()
-    peer_check = "native ICE fallback" if mode == "fallback" else "peer delivery and corruption fallback"
+    peer_check = "forced signaling failure" if mode == "fallback" else "peer delivery and corruption fallback"
     print(f"PASS ({mode}): {peer_check}, offline cache, persistent notes and direct object delivery")
 
 

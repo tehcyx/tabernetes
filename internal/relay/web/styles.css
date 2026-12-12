@@ -51,7 +51,7 @@ p.lede {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 28px 0 21px;
   border-block: 1px solid #cdd5cf;
 }
@@ -119,7 +119,35 @@ ul {
   min-height: 1.2em;
 }
 @media (max-width: 690px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .panels {
     grid-template-columns: 1fr;
   }
+}
+
+.hint {
+  font-size: 14px;
+  margin: 4px 0 12px;
+}
+input[type="checkbox"] {
+  accent-color: #254f48;
+}
+#sections {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#sections li {
+  padding: 12px 0;
+  border-top: 1px solid #cdd5cf;
+}
+#sections strong {
+  display: block;
+  color: #254f48;
+}
+#notes {
+  max-height: 14rem;
+  overflow-y: auto;
 }

@@ -1,4 +1,4 @@
-# `nix run .#deploy -- <ssh host> <public address>`: copy the bundle to
+# `nix run .#deploy-cluster -- <ssh host> <public address>`: copy the bundle to
 # a machine and run the machine's own setup with it.
 #
 # MAX_NODES, MAX_NODES_PER_ADDRESS, SEEDS, ZONE and DEMO in the
